@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <title>Discord 身分組編輯模擬 (UI重製版)</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#5865F2">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <style>
+        /* --- Discord Fonts & Colors --- */
+        :root {
+            --bg-primary: #313338;    /* 設定頁面背景 */
+            --bg-secondary: #2b2d31;  /* 卡片/輸入框背景 */
+            --bg-tertiary: #1e1f22;   /* 深色輸入框背景 */
+            --header-primary: #f2f3f5;
+            --header-secondary: #b5bac1;
+            --text-normal: #dbdee1;
+            --text-muted: #949ba4;
+            --interactive-normal: #b5bac1;
+            --interactive-hover: #dcddde;
+            --interactive-active: #fff;
+            --brand-experiment: #5865F2;
+            --button-danger: #da373c;
+            --divider: #3f4147;
+            
+            /* 漸層變數 */
+            --name-edge: #88C0E8;
+            --name-center: #B0E0FF;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'gg sans', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-primary);
+            color: var(--text-normal);
+            display: flex;
+            min-height: 100vh;
+            margin: 0; padding: 0;
+        }
+
+        /* === 整體佈局 === */
+        .app-layout { display: flex; width: 100%; min-height: 100vh; }
+
+        /* === 側邊欄 === */
+        .sidebar {
+            width: 340px; min-width: 340px; max-width: 340px;
+            background-color: var(--bg-secondary);
+            border-right: 1px solid var(--divider);
+            height: 100vh; overflow-y: auto; overflow-x: hidden;
+            padding: 20px 16px;
+            transition: margin-left 0.3s ease, opacity 0.3s ease;
+            position: relative; z-index: 10;
+        }
+        .sidebar.collapsed { margin-left: -340px; opacity: 0; pointer-events: none; }
+        .sidebar-section { margin-bottom: 20px; }
+        .sidebar-section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.5px; margin-bottom: 10px; }
+
+        /* 側邊欄 toggle 按鈕 */
+        .sidebar-toggle {
+            position: sticky; top: 16px; z-index: 20;
+            width: 36px; height: 36px; border-radius: 8px;
+            background: var(--bg-secondary); border: 1px solid var(--divider);
+            color: var(--interactive-normal); font-size: 18px;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+            transition: all 0.2s; box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+            margin-bottom: -36px; align-self: flex-start;
+        }
+        .sidebar-toggle:hover { color: var(--interactive-active); background: var(--bg-tertiary); }
+
+        /* === 主內容區 === */
+        .main-content {
+            flex: 1; overflow-y: auto; height: 100vh;
+            display: flex; flex-direction: column; align-items: center;
+            padding: 40px 20px;
+        }
+        .settings-container {
+            width: 100%;
+            max-width: 660px;
+        }
+
+        h2 {
+            color: var(--header-primary);
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+        }
+
+        h2 span.required {
+            color: var(--button-danger);
+            margin-left: 4px;
+        }
+
+        p.description {
+            color: var(--header-secondary);
+            font-size: 14px;
+            line-height: 20px;
+            margin-bottom: 20px;
+        }
+
+        /* --- 顏色選擇區塊 --- */
+        .color-picker-section {
+            margin-bottom: 24px;
+            padding-bottom: 24px;
+            border-bottom: 1px solid var(--divider);
+        }
+
+        .custom-color-inputs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 16px;
+            background-color: var(--bg-secondary);
+            padding: 10px;
+            border-radius: 8px;
+        }
+
+        .input-group {
+            flex: 1;
+        }
+
+        .input-group label {
+            font-size: 12px;
+            color: var(--header-secondary);
+            margin-bottom: 4px;
+            display: block;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .color-box-row {
+            display: flex;
+            align-items: center;
+            background-color: var(--bg-tertiary);
+            border-radius: 4px;
+            padding: 4px;
+            border: 1px solid transparent;
+            transition: border-color 0.2s;
+        }
+        
+        .color-box-row:focus-within {
+            border-color: var(--brand-experiment);
+        }
+
+        input[type="color"] {
+            width: 40px;
+            height: 30px;
+            border: none;
+            background: none;
+            cursor: pointer;
+        }
+
+        input[type="text"] {
+            background: transparent;
+            border: none;
+            color: var(--text-normal);
+            font-size: 14px;
+            padding: 4px 8px;
+            width: 100%;
+            font-family: monospace;
+            outline: none;
+        }
+
+        /* --- 圖片上傳區塊 --- */
+        .icon-upload-container {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .current-icon-preview {
+            width: 100px;
+            height: 100px;
+            background-color: var(--bg-tertiary);
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        .current-icon-preview img {
+            max-width: 64px;
+            max-height: 64px;
+            object-fit: contain;
+        }
+        
+        .upload-controls {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 12px;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border-radius: 3px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            border: none;
+            transition: background-color 0.2s;
+        }
+
+        .btn-primary {
+            background-color: var(--brand-experiment);
+            color: white;
+        }
+        .btn-primary:hover { background-color: #4752c4; }
+
+        .btn-danger-ghost {
+            background-color: transparent;
+            color: var(--text-normal);
+            text-align: left;
+            padding-left: 0;
+        }
+        .btn-danger-ghost:hover { color: var(--button-danger); text-decoration: underline; }
+
+        /* --- 預覽卡片 (核心部分) --- */
+        .preview-card {
+            background-color: var(--bg-tertiary); /* 預覽區塊外框 */
+            border-radius: 8px;
+            overflow: hidden;
+            margin-top: 30px;
+            border: 1px solid #1e1f22;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+
+        .preview-row {
+            display: flex;
+            padding: 10px 16px;
+            align-items: flex-start; /* 對齊頂部 */
+        }
+
+        .preview-row.dark-mode { background-color: #313338; }
+        .preview-row.hover-mode { background-color: #2b2d31; } /* 模擬懸停或選中 */
+        .preview-row.amoled-mode { background-color: #000000; }
+        .preview-row.light-mode { background-color: #FFFFFF; }
+
+        /* 頭像 */
+        .avatar-placeholder {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background-color: #5865F2; 
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%235865F2' width='100' height='100'/%3E%3Cpath fill='%23FFF' d='M76.7 23.7C70.6 19.4 63.5 17 56.2 16.4c-.1 0-.2.1-.2.2-.7 1.3-1.5 2.8-2.1 4.3-5.5-.8-11-.8-16.4 0-.6-1.5-1.4-3-2.1-4.3-.1-.1-.2-.2-.3-.2C27.8 17 20.7 19.4 14.6 23.7c0 0-.1.1-.1.2C6.5 36.3 4.4 48.6 7.5 60.6c0 .1.1.2.2.3 8.5 6.3 16.8 10.2 24.9 12.7.1 0 .3-.1.3-.2 2-2.7 3.7-5.7 5.1-8.8-.5-.2-.9-.4-1.4-.6-1.6-.6-3.1-1.4-4.6-2.2-.2-.1-.2-.4 0-.6.7-.5 1.3-1.1 2-1.6.1-.1.3-.1.4 0 10.7 4.9 22.3 4.9 32.9 0 .1-.1.3-.1.4 0 .6.5 1.3 1 2 1.6 .2 .3 .2 .5 0 .6-1.5.9-3 1.6-4.6 2.2-.5.3-.9.5-1.4.6 1.4 3.1 3.1 6.1 5.1 8.8 .1 .1 .2 .2 .3 .2 8.1-2.5 16.4-6.4 24.9-12.7 .1-.1 .2-.2 .2-.3 3.3-12.6 1-25.2-7.1-36.7-.1-.1-.1-.2-.1-.2zM35.3 51.8c-3.2 0-5.8-3-5.8-6.6s2.5-6.6 5.8-6.6c3.3 0 5.8 3 5.8 6.6s-2.5 6.6-5.8 6.6zm29.5 0c-3.2 0-5.8-3-5.8-6.6s2.5-6.6 5.8-6.6c3.3 0 5.8 3 5.8 6.6s-2.5 6.6-5.8 6.6z'/%3E%3C/svg%3E");
+            background-size: cover;
+            margin-right: 16px;
+            margin-top: 2px;
+            flex-shrink: 0;
+        }
+
+        .msg-content {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .msg-header {
+            display: flex;
+            align-items: center;
+            line-height: 1.375rem;
+        }
+
+        .timestamp {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-left: 0.5rem;
+            font-weight: 500;
+        }
+        /* Keep preview timestamps consistent regardless of page theme */
+        .dark-mode .timestamp,
+        .hover-mode .timestamp,
+        .amoled-mode .timestamp {
+            color: #949ba4;
+        }
+        /* Light mode timestamp color adjustment */
+        .light-mode .timestamp { color: #5c677d; }
+
+        .msg-body {
+            font-size: 1rem;
+            line-height: 1.375rem;
+            white-space: pre-wrap;
+            color: var(--text-normal);
+        }
+        /* Keep preview message body text consistent regardless of page theme */
+        .dark-mode .msg-body,
+        .hover-mode .msg-body,
+        .amoled-mode .msg-body {
+            color: #dbdee1;
+        }
+        /* Light mode text color */
+        .light-mode .msg-body { color: #2e3338; }
+
+        /* --- 漸層名字特效 --- */
+        .username {
+            font-weight: 500;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+        
+        .username:hover { text-decoration: underline; }
+
+        .username {
+            font-weight: 500;
+            font-size: 1rem;
+            cursor: pointer;
+            position: relative; /* 為了動畫定位 */
+            display: inline-block; /* 修正文字遮罩的顯示問題 */
+        }
+        
+        .username:hover { text-decoration: underline; }
+
+@keyframes discord_shimmer {
+    0% {
+        background-position: 0 0;
+    }
+    100% {
+        background-position: 50px 0; /* 與下方的 background-size 寬度一致 */
+    }
+}
+
+.shimmer-text {
+    background-image: linear-gradient(
+        90deg, 
+        var(--name-edge) 0%, 
+        var(--name-center) 50%, 
+        var(--name-edge) 100%
+    );
+    
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    
+    background-size: 50px 100%;
+    
+    background-repeat: repeat-x;
+    
+    animation: discord_shimmer 2s linear infinite;
+}
+        /* --- Role Icon --- */
+        .role-icon {
+            width: 20px;
+            height: 20px;
+            margin-left: 4px;
+            vertical-align: text-bottom;
+            object-fit: contain;
+        }
+
+        .preview-footer {
+            background-color: #f2f3f5; /* Light grey footer */
+            color: #5c677d;
+            padding: 8px 16px;
+            font-size: 12px;
+        }
+
+        /* --- 額外控制 (隱藏式/美化) --- */
+        .extra-controls {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid var(--divider);
+        }
+        
+        .input-styled {
+            background-color: var(--bg-tertiary);
+            border: 1px solid transparent;
+            color: var(--text-normal);
+            padding: 10px;
+            border-radius: 4px;
+            width: 100%;
+            margin-top: 5px;
+        }
+        .input-styled:focus {
+            border-color: var(--brand-experiment);
+            outline: none;
+        }
+
+        input[type="file"] { display: none; }
+
+        /* === 保存面板 === */
+        .saved-panel { margin-bottom: 24px; border-radius: 8px; background-color: var(--bg-secondary); overflow: hidden; border: 1px solid var(--divider); }
+        .saved-panel-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; cursor: pointer; user-select: none; transition: background-color 0.15s; }
+        .saved-panel-header:hover { background-color: rgba(255,255,255,0.03); }
+        .saved-panel-header h2 { margin: 0; font-size: 14px; }
+        .preset-count { color: var(--text-muted); font-weight: 400; margin-left: 4px; font-size: 13px; }
+        .toggle-icon { color: var(--interactive-normal); font-size: 10px; transition: transform 0.25s; }
+        .saved-panel.expanded .toggle-icon { transform: rotate(90deg); }
+        .saved-panel-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.3s ease-out; }
+        .saved-panel.expanded .saved-panel-body { grid-template-rows: 1fr; }
+        .saved-panel-inner { overflow: hidden; padding: 0 16px; padding-bottom: 0px; transition: padding 0.3s ease-out; }
+        .saved-panel.expanded .saved-panel-inner { padding-bottom: 16px; }
+
+        /* === 分類標籤列 === */
+        .category-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+        .category-tag { padding: 4px 12px; border-radius: 16px; font-size: 12px; cursor: pointer; background-color: var(--bg-tertiary); color: var(--text-muted); border: 1px solid transparent; transition: all 0.15s; user-select: none; }
+        .category-tag:hover { color: var(--text-normal); background-color: rgba(88,101,242,0.15); }
+        .category-tag.active { background-color: var(--brand-experiment); color: white; }
+        .cat-btn { width: 26px; height: 26px; border-radius: 50%; background-color: var(--bg-tertiary); color: var(--text-muted); border: 1px dashed var(--divider); font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+        .cat-btn:hover { color: var(--text-normal); border-color: var(--brand-experiment); background-color: rgba(88,101,242,0.15); }
+
+        /* === 預設列表 === */
+        .preset-grid { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; min-height: 20px; }
+        .preset-card { display: flex; align-items: center; background-color: var(--bg-tertiary); border-radius: 6px; border: 1px solid transparent; transition: border-color 0.15s; padding: 6px 8px; gap: 10px; }
+        .preset-card:hover { border-color: var(--brand-experiment); }
+        .color-preview-bar { width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,0.1); flex-shrink: 0; }
+        .icon-preview-thumb { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.15); border-radius: 4px; flex-shrink: 0; }
+        .icon-preview-thumb img { max-width: 26px; max-height: 26px; object-fit: contain; }
+        .preset-card-info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+        .preset-card-name { font-size: 13px; font-weight: 500; color: var(--header-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; }
+        .preset-card-cat { font-size: 11px; color: var(--text-muted); }
+        .preset-card-actions { display: flex; gap: 4px; flex-shrink: 0; }
+        .preset-card-actions button { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; font-size: 13px; border: none; border-radius: 4px; cursor: pointer; background-color: var(--bg-secondary); color: var(--text-muted); transition: all 0.15s; }
+        .preset-card-actions .act-apply:hover { background-color: rgba(87,242,135,0.15); color: #57f287; }
+        .preset-card-actions .act-edit:hover { background-color: rgba(254,231,92,0.15); color: #fee75c; }
+        .preset-card-actions .act-over:hover { background-color: rgba(88,101,242,0.15); color: #5865f2; }
+        .preset-card-actions .act-del:hover { background-color: rgba(218,55,60,0.15); color: #da373c; }
+
+        /* === 操作列 === */
+        .panel-action-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+        .btn-secondary { background-color: var(--bg-tertiary); color: var(--text-normal); }
+        .btn-secondary:hover { background-color: #404249; }
+        .btn-sm { padding: 6px 12px; font-size: 12px; }
+        .empty-state { text-align: center; padding: 20px 16px; color: var(--text-muted); font-size: 13px; }
+        .empty-state-icon { font-size: 28px; margin-bottom: 6px; opacity: 0.5; }
+
+        /* === 彈窗 === */
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.72); display: flex; justify-content: center; align-items: center; z-index: 1000; animation: mFadeIn 0.15s; }
+        .modal-dialog { background-color: var(--bg-primary); border-radius: 8px; width: 90%; max-width: 440px; max-height: 80vh; overflow-y: auto; box-shadow: 0 4px 32px rgba(0,0,0,0.5); animation: mSlideIn 0.2s ease-out; }
+        .modal-header { padding: 16px; border-bottom: 1px solid var(--divider); }
+        .modal-header h3 { font-size: 16px; color: var(--header-primary); font-weight: 600; margin: 0; }
+        .modal-body { padding: 16px; }
+        .modal-footer { padding: 12px 16px; border-top: 1px solid var(--divider); display: flex; justify-content: flex-end; gap: 8px; }
+        .modal-field { margin-bottom: 14px; }
+        .modal-label { font-size: 12px; color: var(--header-secondary); font-weight: 700; text-transform: uppercase; display: block; margin-bottom: 4px; }
+        .modal-input, .modal-select { width: 100%; background-color: var(--bg-tertiary); border: 1px solid transparent; color: var(--text-normal); padding: 10px; border-radius: 4px; font-size: 14px; margin-top: 4px; }
+        .modal-input:focus, .modal-select:focus { border-color: var(--brand-experiment); outline: none; }
+        .modal-select { cursor: pointer; }
+        .btn-cancel { background: transparent; color: var(--text-normal); padding: 8px 16px; border: none; border-radius: 3px; cursor: pointer; font-size: 14px; }
+        .btn-cancel:hover { text-decoration: underline; }
+
+        /* === Toast === */
+        .toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 2000; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+        .toast { padding: 10px 16px; border-radius: 6px; font-size: 13px; color: white; min-width: 180px; max-width: 340px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); animation: tSlideIn 0.3s ease-out; transition: opacity 0.3s, transform 0.3s; pointer-events: auto; }
+        .toast.success { background-color: #248046; }
+        .toast.error { background-color: #da373c; }
+        .toast.info { background-color: #5865f2; }
+        .toast.hiding { opacity: 0; transform: translateX(20px); }
+
+        /* === 衝突列表 === */
+        .conflict-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--divider); font-size: 13px; color: var(--text-normal); }
+        .conflict-item:last-child { border-bottom: none; }
+        .conflict-actions { display: flex; gap: 4px; }
+        .conflict-actions button { padding: 3px 8px; font-size: 11px; border: none; border-radius: 3px; cursor: pointer; background-color: var(--bg-tertiary); color: var(--text-muted); }
+        .conflict-actions button.sel { background-color: var(--brand-experiment); color: white; }
+
+        /* === 分類管理 === */
+        .cat-manage-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--divider); color: var(--text-normal); font-size: 14px; }
+        .cat-manage-item:last-child { border-bottom: none; }
+        .cat-manage-actions { display: flex; gap: 4px; }
+        .add-cat-row { display: flex; gap: 8px; margin-top: 12px; }
+        .add-cat-row input { flex: 1; margin: 0; }
+
+        /* === 導出列表 === */
+        .export-list { max-height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+        .export-cat { background: var(--bg-tertiary); border-radius: 6px; overflow: hidden; border: 1px solid var(--divider); }
+        .export-cat-header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: rgba(0,0,0,0.1); cursor: pointer; user-select: none; font-weight: 500; font-size: 13px; color: var(--text-normal); }
+        .export-cat-items { display: flex; flex-direction: column; }
+        .export-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 24px; border-top: 1px solid var(--divider); cursor: pointer; user-select: none; font-size: 13px; color: var(--text-muted); transition: background 0.15s; }
+        .export-item:hover { background: rgba(255,255,255,0.03); color: var(--text-normal); }
+        .cb-custom { accent-color: var(--brand-experiment); width: 16px; height: 16px; cursor: pointer; }
+
+        /* === 切換開關 === */
+        .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; }
+        .toggle-row-label { font-size: 13px; color: var(--text-normal); display: flex; align-items: center; gap: 6px; }
+        .toggle-switch { position: relative; width: 40px; height: 22px; flex-shrink: 0; }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .toggle-slider { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #72767d; border-radius: 11px; cursor: pointer; transition: 0.25s; }
+        .toggle-slider::before { content: ''; position: absolute; width: 18px; height: 18px; left: 2px; top: 2px; background: white; border-radius: 50%; transition: 0.25s; }
+        .toggle-switch input:checked + .toggle-slider { background: var(--brand-experiment); }
+        .toggle-switch input:checked + .toggle-slider::before { transform: translateX(18px); }
+        .sidebar-toggles { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--divider); margin-bottom: 16px; }
+
+        /* === 日間模式 === */
+        body.light-theme { --bg-primary: #FFFFFF; --bg-secondary: #F2F3F5; --bg-tertiary: #E3E5E8; --header-primary: #060607; --header-secondary: #4e5058; --text-normal: #313338; --text-muted: #5c5e66; --interactive-normal: #4e5058; --interactive-hover: #313338; --interactive-active: #060607; --divider: #e1e1e4; }
+        body.light-theme .sidebar { background-color: var(--bg-secondary); border-right-color: var(--divider); }
+        body.light-theme .sidebar-toggle { background: var(--bg-secondary); border-color: var(--divider); box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+        body.light-theme .saved-panel { border-color: var(--divider); }
+        body.light-theme .toast-container .toast { box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+        body.light-theme .modal-overlay { background: rgba(0,0,0,0.5); }
+
+        /* === 上傳按鈕排列 === */
+        .upload-controls { flex-direction: row !important; align-items: center; gap: 12px; }
+
+        /* === 動畫 === */
+        @keyframes mFadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes mSlideIn { from { opacity: 0; transform: scale(0.95) translateY(-10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        @keyframes tSlideIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
+
+        /* === 手機端側邊欄遮罩 === */
+        .sidebar-backdrop {
+            display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.6); z-index: 9;
+        }
+        .sidebar-backdrop.active { display: block; }
+
+        /* === 手機端適配 === */
+        @media (max-width: 768px) {
+            .sidebar {
+                position: fixed; top: 0; left: 0; bottom: 0; z-index: 10;
+                width: 85vw; min-width: unset; max-width: 340px;
+                transform: translateX(0); margin-left: 0;
+                transition: transform 0.3s ease;
+                box-shadow: 4px 0 20px rgba(0,0,0,0.4);
+            }
+            .sidebar.collapsed {
+                transform: translateX(-100%); margin-left: 0; opacity: 1; pointer-events: auto;
+            }
+            .main-content { padding: 20px 12px; }
+            .settings-container { max-width: 100%; }
+            .custom-color-inputs { flex-direction: column; }
+            .icon-upload-container { flex-direction: column; align-items: center; }
+            .preview-card { font-size: 14px; }
+            .sidebar-toggle { position: fixed; top: 12px; left: 12px; z-index: 21; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-layout">
+        <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+        <!-- === 側邊欄 === -->
+        <aside class="sidebar" id="sidebar">
+            <!-- 設定切換 -->
+            <div class="sidebar-toggles">
+                <div class="toggle-row">
+                    <span class="toggle-row-label"><i class="fa-solid fa-language"></i> <span data-i18n="lang_toggle">繁體 / 簡體</span></span>
+                    <label class="toggle-switch"><input type="checkbox" id="lang-toggle"><span class="toggle-slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                    <span class="toggle-row-label"><i class="fa-solid fa-circle-half-stroke"></i> <span data-i18n="theme_toggle">日間模式</span></span>
+                    <label class="toggle-switch"><input type="checkbox" id="theme-toggle"><span class="toggle-slider"></span></label>
+                </div>
+            </div>
+
+            <!-- 模擬內容設定 -->
+            <div class="sidebar-section">
+                <div class="sidebar-section-title" data-i18n="sim_settings">模擬內容設定</div>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    <input type="text" id="input-username" class="input-styled" value="Wumpus" data-i18n-placeholder="username_ph" placeholder="使用者名稱">
+                    <input type="text" id="input-message" class="input-styled" value="岩石真的很古老" placeholder="訊息內容">
+                </div>
+            </div>
+
+            <!-- 已保存的顏色 -->
+            <div class="sidebar-section">
+                <div class="saved-panel expanded" id="color-panel">
+                    <div class="saved-panel-header" onclick="togglePanel('color-panel')">
+                        <h2><span data-i18n="saved_colors">已保存的顏色</span> <span class="preset-count" id="color-count">(0)</span></h2>
+                        <span class="toggle-icon"><i class="fa-solid fa-chevron-right"></i></span>
+                    </div>
+                    <div class="saved-panel-body">
+                        <div class="saved-panel-inner">
+                            <div class="category-bar" id="color-cat-bar"></div>
+                            <div class="preset-grid" id="color-grid"></div>
+                            <div class="panel-action-bar">
+                                <button class="btn btn-primary btn-sm" onclick="saveCurrentColor()"><i class="fa-solid fa-floppy-disk"></i> <span data-i18n="btn_save">保存當前</span></button>
+                                <button class="btn btn-secondary btn-sm" onclick="triggerImport('color')"><i class="fa-solid fa-file-import"></i> <span data-i18n="btn_import">導入</span></button>
+                                <button class="btn btn-secondary btn-sm" onclick="doExport('color')"><i class="fa-solid fa-file-export"></i> <span data-i18n="btn_export">導出</span></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 已保存的圖標 -->
+            <div class="sidebar-section">
+                <div class="saved-panel expanded" id="icon-panel">
+                    <div class="saved-panel-header" onclick="togglePanel('icon-panel')">
+                        <h2><span data-i18n="saved_icons">已保存的圖標</span> <span class="preset-count" id="icon-count">(0)</span></h2>
+                        <span class="toggle-icon"><i class="fa-solid fa-chevron-right"></i></span>
+                    </div>
+                    <div class="saved-panel-body">
+                        <div class="saved-panel-inner">
+                            <div class="category-bar" id="icon-cat-bar"></div>
+                            <div class="preset-grid" id="icon-grid"></div>
+                            <div class="panel-action-bar">
+                                <button class="btn btn-primary btn-sm" onclick="saveCurrentIcon()"><i class="fa-solid fa-floppy-disk"></i> <span data-i18n="btn_save">保存當前</span></button>
+                                <button class="btn btn-secondary btn-sm" onclick="triggerImport('icon')"><i class="fa-solid fa-file-import"></i> <span data-i18n="btn_import">導入</span></button>
+                                <button class="btn btn-secondary btn-sm" onclick="doExport('icon')"><i class="fa-solid fa-file-export"></i> <span data-i18n="btn_export">導出</span></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- === 主內容區 === -->
+        <div class="main-content">
+            <button class="sidebar-toggle" id="sidebar-toggle" title="切換側邊欄"><i class="fa-solid fa-bars"></i></button>
+            <div class="settings-container">
+
+                <h2><span data-i18n="color_title">身分組顏色</span> <span class="required">*</span></h2>
+                <p class="description" data-i18n="color_desc">
+                    成員們所使用的顏色是他們在名單上最高階身分的顏色。(模擬器功能：請選擇漸層的起始與結束色)
+                </p>
+                <div class="color-picker-section">
+                    <div class="custom-color-inputs">
+                        <div class="input-group">
+                            <label data-i18n="edge_label">漸層起始 (邊緣)</label>
+                            <div class="color-box-row">
+                                <input type="color" id="color-edge" value="#88C0E8">
+                                <input type="text" id="hex-edge" value="#88C0E8">
+                            </div>
+                        </div>
+                        <div class="input-group">
+                            <label data-i18n="center_label">漸層中心 (中間)</label>
+                            <div class="color-box-row">
+                                <input type="color" id="color-center" value="#B0E0FF">
+                                <input type="text" id="hex-center" value="#B0E0FF">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <h2><span data-i18n="icon_title">身分圖示</span> <span style="background:#5865f2; font-size:10px; padding:2px 4px; border-radius:4px; color:white; margin-left:5px; font-weight:bold;"><i class="fa-solid fa-gem"></i> <span data-i18n="icon_badge">已解鎖</span></span></h2>
+                <p class="description" data-i18n="icon_desc">
+                    上傳小於 256 KB 的圖片或選擇此伺服器的自訂表情符號。建議圖片至少超過 64x64 像素。
+                </p>
+                <div class="icon-upload-container" style="margin-bottom:24px; padding-bottom:24px; border-bottom:1px solid var(--divider);">
+                    <div class="current-icon-preview">
+                        <img id="preview-icon-main" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎀%3C/text%3E%3C/svg%3E" alt="Role Icon">
+                    </div>
+                    <div class="upload-controls">
+                        <label for="file-upload" class="btn btn-primary" style="text-align:center; display:inline-block; line-height:1.5;" data-i18n="btn_choose">選擇圖片</label>
+                        <input type="file" id="file-upload" accept="image/*">
+                        <button class="btn btn-danger-ghost" id="remove-icon-btn" data-i18n="btn_remove">移除圖示</button>
+                    </div>
+                </div>
+
+                <div class="preview-card">
+                    <div class="preview-row dark-mode">
+                        <div class="avatar-placeholder"></div>
+                        <div class="msg-content">
+                            <div class="msg-header">
+                                <span class="username shimmer-text render-name">Wumpus</span>
+                                <img class="role-icon render-icon" src="" style="display:none;"> <span class="timestamp">晚上8:12</span>
+                            </div>
+                            <div class="msg-body render-msg">岩石真的很古老</div>
+                        </div>
+                    </div>
+                    <div class="preview-row hover-mode">
+                        <div class="avatar-placeholder"></div>
+                        <div class="msg-content">
+                            <div class="msg-header">
+                                <span class="username shimmer-text render-name">Wumpus</span>
+                                <img class="role-icon render-icon" src="" style="display:none;">
+                                <span class="timestamp">晚上8:12</span>
+                            </div>
+                            <div class="msg-body render-msg">岩石真的很古老</div>
+                        </div>
+                    </div>
+                    <div class="preview-row amoled-mode">
+                        <div class="avatar-placeholder"></div>
+                        <div class="msg-content">
+                            <div class="msg-header">
+                                <span class="username shimmer-text render-name">Wumpus</span>
+                                <img class="role-icon render-icon" src="" style="display:none;">
+                                <span class="timestamp">晚上8:12</span>
+                            </div>
+                            <div class="msg-body render-msg">岩石真的很古老</div>
+                        </div>
+                    </div>
+                    <div class="preview-row light-mode">
+                        <div class="avatar-placeholder"></div>
+                        <div class="msg-content">
+                            <div class="msg-header">
+                                <span class="username shimmer-text render-name">Wumpus</span>
+                                <img class="role-icon render-icon" src="" style="display:none;">
+                                <span class="timestamp">晚上8:12</span>
+                            </div>
+                            <div class="msg-body render-msg">岩石真的很古老</div>
+                        </div>
+                    </div>
+                    <div class="preview-footer" data-i18n="preview_footer">
+                        在明亮模式中，漸層身分組會自動變暗，以便使用輔助功能。
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal -->
+    <div class="modal-overlay" id="modal-overlay" style="display:none;">
+        <div class="modal-dialog" id="modal-dialog"></div>
+    </div>
+    <!-- Toast -->
+    <div class="toast-container" id="toast-container"></div>
+    <!-- Import input -->
+    <input type="file" id="import-file-input" accept=".json" multiple style="display:none;">
+
+    <script>
+    // ======================== Utilities ========================
+    const _esc = s => { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+    const _id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+    // ======================== StorageManager ========================
+    const SM = {
+        _g(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+        _s(k, v) { localStorage.setItem(k, JSON.stringify(v)); },
+        getColors() { return this._g('dre_colors', []); },
+        setColors(a) { this._s('dre_colors', a); },
+        getIcons() { return this._g('dre_icons', []); },
+        setIcons(a) { this._s('dre_icons', a); },
+        getCats() { return this._g('dre_categories', []); },
+        setCats(a) { this._s('dre_categories', a); }
+    };
+
+    // ======================== ToastManager ========================
+    const Toast = {
+        el: null,
+        init() { this.el = document.getElementById('toast-container'); },
+        show(msg, type = 'info', ms = 2500) {
+            const t = document.createElement('div');
+            t.className = 'toast ' + type;
+            t.textContent = msg;
+            this.el.appendChild(t);
+            setTimeout(() => { t.classList.add('hiding'); setTimeout(() => t.remove(), 300); }, ms);
+        },
+        ok(m) { this.show(m, 'success'); },
+        err(m) { this.show(m, 'error'); },
+        info(m) { this.show(m, 'info'); }
+    };
+
+    // ======================== ModalManager ========================
+    const Modal = {
+        ov: null, dg: null, _pendingConflicts: null, _pendingCb: null,
+        init() {
+            this.ov = document.getElementById('modal-overlay');
+            this.dg = document.getElementById('modal-dialog');
+            this.ov.addEventListener('click', e => { if (e.target === this.ov) this.close(); });
+        },
+        open(html) { this.dg.innerHTML = html; this.ov.style.display = 'flex'; },
+        close() { this.ov.style.display = 'none'; this.dg.innerHTML = ''; },
+
+        // --- 保存預設彈窗 ---
+        showSave(type, cb, defaultName = '', defaultCat = '') {
+            const cats = SM.getCats();
+            const opts = cats.map(c => `<option value="${_esc(c)}"${c === defaultCat ? ' selected' : ''}>${_esc(c)}</option>`).join('');
+            this.open(`
+                <div class="modal-header"><h3>${defaultName ? '編輯' : '保存'}${type === 'color' ? '顏色' : '圖標'}預設</h3></div>
+                <div class="modal-body">
+                    <div class="modal-field"><label class="modal-label">預設名稱</label><input type="text" class="modal-input" id="m-name" placeholder="輸入名稱..." value="${_esc(defaultName)}"></div>
+                    <div class="modal-field"><label class="modal-label">分類</label>
+                        <select class="modal-select" id="m-cat"><option value=""${defaultCat === '' ? ' selected' : ''}>未分類</option>${opts}<option value="__new__">+ 新增分類...</option></select>
+                    </div>
+                    <div class="modal-field" id="m-newcat-f" style="display:none;"><label class="modal-label">新分類名稱</label><input type="text" class="modal-input" id="m-newcat" placeholder="分類名稱..."></div>
+                </div>
+                <div class="modal-footer"><button class="btn btn-cancel" onclick="Modal.close()">取消</button><button class="btn btn-primary" id="m-save">保存</button></div>
+            `);
+            const sel = document.getElementById('m-cat');
+            sel.onchange = () => { document.getElementById('m-newcat-f').style.display = sel.value === '__new__' ? 'block' : 'none'; };
+            document.getElementById('m-save').onclick = () => {
+                const name = document.getElementById('m-name').value.trim();
+                if (!name) return Toast.err('請輸入名稱');
+                let cat = sel.value;
+                if (cat === '__new__') {
+                    cat = document.getElementById('m-newcat').value.trim();
+                    if (!cat) return Toast.err('請輸入分類名稱');
+                    CatMgr.add(cat);
+                }
+                if (!cat) cat = '未分類';
+                cb(name, cat);
+                this.close();
+            };
+            setTimeout(() => document.getElementById('m-name')?.focus(), 100);
+        },
+
+        // --- 確認彈窗 ---
+        showConfirm(title, msg, cb) {
+            this.open(`
+                <div class="modal-header"><h3>${_esc(title)}</h3></div>
+                <div class="modal-body"><p style="color:var(--text-normal);font-size:14px;">${msg}</p></div>
+                <div class="modal-footer"><button class="btn btn-cancel" onclick="Modal.close()">取消</button><button class="btn btn-primary" style="background:var(--button-danger);" id="m-ok">確認</button></div>
+            `);
+            document.getElementById('m-ok').onclick = () => { cb(); this.close(); };
+        },
+
+        // --- 導入衝突彈窗 ---
+        showConflicts(conflicts, cb) {
+            this._pendingConflicts = conflicts.map(c => ({ ...c, action: c.action || 'overwrite' }));
+            this._pendingCb = cb;
+            this._renderConflicts();
+        },
+        _renderConflicts() {
+            const c = this._pendingConflicts;
+            const rows = c.map((it, i) => `
+                <div class="conflict-item">
+                    <span>${it.type === 'color' ? '<i class="fa-solid fa-palette"></i>' : '<i class="fa-solid fa-image"></i>'} ${_esc(it.name)}</span>
+                    <div class="conflict-actions">
+                        <button class="${it.action === 'overwrite' ? 'sel' : ''}" onclick="Modal._setCA(${i},'overwrite')">覆蓋</button>
+                        <button class="${it.action === 'skip' ? 'sel' : ''}" onclick="Modal._setCA(${i},'skip')">跳過</button>
+                        <button class="${it.action === 'rename' ? 'sel' : ''}" onclick="Modal._setCA(${i},'rename')">改名</button>
+                    </div>
+                </div>`).join('');
+            this.open(`
+                <div class="modal-header"><h3>導入衝突 (${c.length} 項)</h3></div>
+                <div class="modal-body">
+                    <p style="color:var(--text-muted);font-size:13px;margin-bottom:10px;">以下項目名稱重複，請選擇處理方式：</p>
+                    <div style="display:flex;gap:6px;margin-bottom:10px;">
+                        <button class="btn btn-sm btn-secondary" onclick="Modal._setAllCA('overwrite')">全部覆蓋</button>
+                        <button class="btn btn-sm btn-secondary" onclick="Modal._setAllCA('skip')">全部跳過</button>
+                    </div>
+                    <div>${rows}</div>
+                </div>
+                <div class="modal-footer"><button class="btn btn-cancel" onclick="Modal.close()">取消</button><button class="btn btn-primary" id="m-resolve">確認導入</button></div>
+            `);
+            document.getElementById('m-resolve').onclick = () => { this._pendingCb(this._pendingConflicts); this.close(); };
+        },
+        _setCA(i, a) { this._pendingConflicts[i].action = a; this._renderConflicts(); },
+        _setAllCA(a) { this._pendingConflicts.forEach(c => c.action = a); this._renderConflicts(); },
+
+        // --- 分類管理彈窗 ---
+        showCatManage() {
+            const cats = SM.getCats();
+            const items = cats.length === 0
+                ? '<p style="color:var(--text-muted);font-size:13px;text-align:center;padding:12px;">尚未建立任何分類</p>'
+                : cats.map((c, i) => `<div class="cat-manage-item"><span>${_esc(c)}</span><div class="cat-manage-actions"><button class="btn btn-sm btn-secondary" onclick="CatMgr.rename(${i})">重命名</button><button class="btn btn-sm" style="background:rgba(218,55,60,0.2);color:#da373c;" onclick="CatMgr.del(${i})">刪除</button></div></div>`).join('');
+            this.open(`
+                <div class="modal-header"><h3>管理分類</h3></div>
+                <div class="modal-body">
+                    <div>${items}</div>
+                    <div class="add-cat-row"><input type="text" class="modal-input" id="m-addcat" placeholder="新分類名稱..." style="margin:0;"><button class="btn btn-primary btn-sm" onclick="CatMgr.addFromModal()">新增</button></div>
+                </div>
+                <div class="modal-footer"><button class="btn btn-primary" onclick="Modal.close()">完成</button></div>
+            `);
+        },
+
+        // --- 導出管理彈窗 ---
+        showExportLayout(type) {
+            const dataList = type === 'color' ? SM.getColors() : SM.getIcons();
+            if (dataList.length === 0) return Toast.err('沒有可導出的預設');
+            
+            // Group by category
+            const grouped = {};
+            dataList.forEach(item => {
+                if (!grouped[item.category]) grouped[item.category] = [];
+                grouped[item.category].push(item);
+            });
+            
+            const cats = Object.keys(grouped).sort();
+            const html = cats.map(cat => {
+                const items = grouped[cat];
+                const itemsHtml = items.map(it => `
+                    <label class="export-item">
+                        <input type="checkbox" class="cb-custom exp-cb-item" data-id="${it.id}" checked>
+                        <span>${type === 'color' ? '<i class="fa-solid fa-palette"></i>' : '<i class="fa-solid fa-image"></i>'} ${_esc(it.name)}</span>
+                    </label>
+                `).join('');
+                return `
+                    <div class="export-cat">
+                        <label class="export-cat-header">
+                            <input type="checkbox" class="cb-custom exp-cb-cat" checked>
+                            <i class="fa-solid fa-folder-open"></i> ${_esc(cat)} (${items.length})
+                        </label>
+                        <div class="export-cat-items">${itemsHtml}</div>
+                    </div>
+                `;
+            }).join('');
+            
+            this.open(`
+                <div class="modal-header"><h3>導出${type === 'color' ? '顏色' : '圖標'}預設</h3></div>
+                <div class="modal-body" style="padding-top:0;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:12px; margin-bottom:4px;">
+                        <span style="font-size:13px; color:var(--text-muted);">選擇你要導出的項目：</span>
+                        <div style="display:flex; gap:8px;">
+                            <button class="btn btn-sm btn-secondary" onclick="Modal._setAllExp(true)">全選</button>
+                            <button class="btn btn-sm btn-secondary" onclick="Modal._setAllExp(false)">全不選</button>
+                        </div>
+                    </div>
+                    <div class="export-list">${html}</div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-cancel" onclick="Modal.close()">取消</button>
+                    <button class="btn btn-primary" id="m-do-exp"><i class="fa-solid fa-file-export"></i> 執行導出</button>
+                </div>
+            `);
+            
+            // Logic for checkboxes
+            const dg = this.dg;
+            const catCbs = dg.querySelectorAll('.exp-cb-cat');
+            catCbs.forEach(cb => {
+                cb.addEventListener('change', (e) => {
+                    const items = e.target.closest('.export-cat').querySelectorAll('.exp-cb-item');
+                    items.forEach(i => i.checked = e.target.checked);
+                });
+            });
+            const itemCbs = dg.querySelectorAll('.exp-cb-item');
+            itemCbs.forEach(cb => {
+                cb.addEventListener('change', (e) => {
+                    const wrap = e.target.closest('.export-cat');
+                    const allCbs = Array.from(wrap.querySelectorAll('.exp-cb-item'));
+                    const pCb = wrap.querySelector('.exp-cb-cat');
+                    const allChecked = allCbs.every(i => i.checked);
+                    const someChecked = allCbs.some(i => i.checked);
+                    pCb.checked = allChecked;
+                    pCb.indeterminate = someChecked && !allChecked;
+                });
+            });
+            
+            document.getElementById('m-do-exp').onclick = () => {
+                const selectedIds = Array.from(dg.querySelectorAll('.exp-cb-item:checked')).map(cb => cb.getAttribute('data-id'));
+                if (selectedIds.length === 0) return Toast.err('至少選擇一項導出');
+                const finalData = dataList.filter(d => selectedIds.includes(d.id));
+                this.close();
+                
+                const dataObj = {
+                    version: 1, type: 'discord_role_presets',
+                    exportedAt: new Date().toISOString(),
+                    colors: type === 'color' ? finalData : [], 
+                    icons: type === 'icon' ? finalData : [], 
+                    categories: SM.getCats()
+                };
+                const blob = new Blob([JSON.stringify(dataObj, null, 2)], { type: 'application/json' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = `dre_${type}_presets_${Date.now()}.json`;
+                a.click();
+            };
+        },
+        _setAllExp(checked) {
+            const dg = this.dg;
+            dg.querySelectorAll('.exp-cb-cat, .exp-cb-item').forEach(cb => { cb.checked = checked; cb.indeterminate = false; });
+        }
+    };
+
+    // ======================== CategoryManager ========================
+    const CatMgr = {
+        add(name) {
+            const cats = SM.getCats();
+            if (cats.includes(name)) return;
+            cats.push(name);
+            SM.setCats(cats);
+        },
+        addFromModal() {
+            const inp = document.getElementById('m-addcat');
+            const name = inp?.value.trim();
+            if (!name) return Toast.err('請輸入分類名稱');
+            if (SM.getCats().includes(name)) return Toast.err('分類已存在');
+            this.add(name);
+            Toast.ok('已新增分類「' + name + '」');
+            Modal.showCatManage(); // re-render
+            renderAll();
+        },
+        rename(idx) {
+            const cats = SM.getCats();
+            const old = cats[idx];
+            const nw = prompt('重命名分類「' + old + '」為：', old);
+            if (!nw || nw.trim() === '' || nw.trim() === old) return;
+            const newName = nw.trim();
+            if (cats.includes(newName)) return Toast.err('分類名稱已存在');
+            cats[idx] = newName;
+            SM.setCats(cats);
+            // Update all presets with old category
+            const colors = SM.getColors(); colors.forEach(p => { if (p.category === old) p.category = newName; }); SM.setColors(colors);
+            const icons = SM.getIcons(); icons.forEach(p => { if (p.category === old) p.category = newName; }); SM.setIcons(icons);
+            Toast.ok('已重命名為「' + newName + '」');
+            Modal.showCatManage();
+            renderAll();
+        },
+        del(idx) {
+            const cats = SM.getCats();
+            const name = cats[idx];
+            Modal.showConfirm('刪除分類', `確定刪除分類「${_esc(name)}」嗎？該分類下的預設將歸入「未分類」。`, () => {
+                cats.splice(idx, 1);
+                SM.setCats(cats);
+                const colors = SM.getColors(); colors.forEach(p => { if (p.category === name) p.category = '未分類'; }); SM.setColors(colors);
+                const icons = SM.getIcons(); icons.forEach(p => { if (p.category === name) p.category = '未分類'; }); SM.setIcons(icons);
+                Toast.ok('已刪除分類「' + name + '」');
+                activeColorCat = '全部'; activeIconCat = '全部';
+                renderAll();
+            });
+        }
+    };
+
+    // ======================== State ========================
+    let activeColorCat = '全部';
+    let activeIconCat = '全部';
+
+    // ======================== Panel Toggle ========================
+    function togglePanel(id) {
+        const el = document.getElementById(id);
+        el.classList.toggle('expanded');
+        localStorage.setItem('dre_panel_' + id, el.classList.contains('expanded') ? '1' : '0');
+    }
+
+    // ======================== Category Bar Render ========================
+    function renderCatBar(containerId, activeCat, onSelect) {
+        const el = document.getElementById(containerId);
+        const cats = SM.getCats();
+        const all = ['全部', ...cats];
+        el.innerHTML = all.map(c =>
+            `<span class="category-tag${c === activeCat ? ' active' : ''}" onclick="${onSelect}('${_esc(c)}')">${_esc(c)}</span>`
+        ).join('') + `<button class="cat-btn" onclick="Modal.showCatManage()" title="管理分類"><i class="fa-solid fa-gear"></i></button>`;
+    }
+
+    // ======================== Color Preset Manager ========================
+    function saveCurrentColor() {
+        Modal.showSave('color', (name, cat) => {
+            const colors = SM.getColors();
+            colors.push({ id: _id(), name, category: cat, edgeColor: colorEdge.value, centerColor: colorCenter.value, createdAt: Date.now() });
+            SM.setColors(colors);
+            Toast.ok('已保存顏色「' + name + '」');
+            renderAll();
+        });
+    }
+
+    function editColor(id) {
+        const colors = SM.getColors();
+        const p = colors.find(c => c.id === id);
+        if (!p) return;
+        Modal.showSave('color', (newName, newCat) => {
+            p.name = newName; p.category = newCat;
+            SM.setColors(colors);
+            Toast.ok('已更新「' + newName + '」');
+            renderAll();
+        }, p.name, p.category);
+    }
+
+    function applyColor(id) {
+        const p = SM.getColors().find(c => c.id === id);
+        if (!p) return;
+        colorEdge.value = p.edgeColor; hexEdge.value = p.edgeColor.toUpperCase();
+        colorCenter.value = p.centerColor; hexCenter.value = p.centerColor.toUpperCase();
+        updateColors();
+        Toast.ok('已套用「' + p.name + '」');
+    }
+
+    function overwriteColor(id) {
+        const colors = SM.getColors();
+        const p = colors.find(c => c.id === id);
+        if (!p) return;
+        Modal.showConfirm('覆蓋預設', `確定以當前顏色覆蓋「${_esc(p.name)}」嗎？`, () => {
+            p.edgeColor = colorEdge.value;
+            p.centerColor = colorCenter.value;
+            SM.setColors(colors);
+            Toast.ok('已覆蓋「' + p.name + '」');
+            renderAll();
+        });
+    }
+
+    function deleteColor(id) {
+        const colors = SM.getColors();
+        const p = colors.find(c => c.id === id);
+        if (!p) return;
+        Modal.showConfirm('刪除預設', `確定刪除顏色預設「${_esc(p.name)}」嗎？`, () => {
+            SM.setColors(colors.filter(c => c.id !== id));
+            Toast.ok('已刪除「' + p.name + '」');
+            renderAll();
+        });
+    }
+
+    function renderColorGrid() {
+        const grid = document.getElementById('color-grid');
+        const count = document.getElementById('color-count');
+        let colors = SM.getColors();
+        const total = colors.length;
+        if (activeColorCat !== '全部') colors = colors.filter(c => c.category === activeColorCat);
+        count.textContent = `(${total})`;
+        if (colors.length === 0) {
+            grid.innerHTML = `<div class="empty-state"><div class="empty-state-icon"><i class="fa-solid fa-palette"></i></div>${I18N[currentLang].empty_color}</div>`;
+            return;
+        }
+        const t = I18N[currentLang];
+        grid.innerHTML = colors.map(p => `
+            <div class="preset-card">
+                <div class="color-preview-bar" style="background:linear-gradient(90deg,${p.edgeColor} 0%,${p.centerColor} 50%,${p.edgeColor} 100%);"></div>
+                <div class="preset-card-info">
+                    <div class="preset-card-name" title="${_esc(p.name)}">${_esc(p.name)}</div>
+                    <div class="preset-card-cat">${_esc(p.category)}</div>
+                </div>
+                <div class="preset-card-actions">
+                    <button class="act-apply" title="${t.act_apply}" onclick="applyColor('${p.id}')"><i class="fa-solid fa-check"></i></button>
+                    <button class="act-edit" title="${t.act_edit}" onclick="editColor('${p.id}')"><i class="fa-solid fa-pen"></i></button>
+                    <button class="act-over" title="${t.act_over}" onclick="overwriteColor('${p.id}')"><i class="fa-solid fa-rotate-right"></i></button>
+                    <button class="act-del" title="${t.act_del}" onclick="deleteColor('${p.id}')"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+            </div>`).join('');
+    }
+
+    function setColorCat(cat) { activeColorCat = cat; renderAll(); }
+
+    // ======================== Icon Preset Manager ========================
+    function saveCurrentIcon() {
+        if (!currentIconSrc) return Toast.err('目前沒有選擇圖標');
+        Modal.showSave('icon', (name, cat) => {
+            const icons = SM.getIcons();
+            icons.push({ id: _id(), name, category: cat, dataUrl: currentIconSrc, createdAt: Date.now() });
+            SM.setIcons(icons);
+            Toast.ok('已保存圖標「' + name + '」');
+            renderAll();
+        });
+    }
+
+    function editIcon(id) {
+        const icons = SM.getIcons();
+        const p = icons.find(c => c.id === id);
+        if (!p) return;
+        Modal.showSave('icon', (newName, newCat) => {
+            p.name = newName; p.category = newCat;
+            SM.setIcons(icons);
+            Toast.ok('已更新「' + newName + '」');
+            renderAll();
+        }, p.name, p.category);
+    }
+
+    function applyIcon(id) {
+        const p = SM.getIcons().find(c => c.id === id);
+        if (!p) return;
+        currentIconSrc = p.dataUrl;
+        updateIconDisplay();
+        Toast.ok('已套用「' + p.name + '」');
+    }
+
+    function overwriteIcon(id) {
+        if (!currentIconSrc) return Toast.err('目前沒有選擇圖標');
+        const icons = SM.getIcons();
+        const p = icons.find(c => c.id === id);
+        if (!p) return;
+        Modal.showConfirm('覆蓋預設', `確定以當前圖標覆蓋「${_esc(p.name)}」嗎？`, () => {
+            p.dataUrl = currentIconSrc;
+            SM.setIcons(icons);
+            Toast.ok('已覆蓋「' + p.name + '」');
+            renderAll();
+        });
+    }
+
+    function deleteIcon(id) {
+        const icons = SM.getIcons();
+        const p = icons.find(c => c.id === id);
+        if (!p) return;
+        Modal.showConfirm('刪除預設', `確定刪除圖標預設「${_esc(p.name)}」嗎？`, () => {
+            SM.setIcons(icons.filter(c => c.id !== id));
+            Toast.ok('已刪除「' + p.name + '」');
+            renderAll();
+        });
+    }
+
+    function renderIconGrid() {
+        const grid = document.getElementById('icon-grid');
+        const count = document.getElementById('icon-count');
+        let icons = SM.getIcons();
+        const total = icons.length;
+        if (activeIconCat !== '全部') icons = icons.filter(c => c.category === activeIconCat);
+        count.textContent = `(${total})`;
+        if (icons.length === 0) {
+            grid.innerHTML = `<div class="empty-state"><div class="empty-state-icon"><i class="fa-solid fa-image"></i></div>${I18N[currentLang].empty_icon}</div>`;
+            return;
+        }
+        const t = I18N[currentLang];
+        grid.innerHTML = icons.map(p => `
+            <div class="preset-card">
+                <div class="icon-preview-thumb"><img src="${p.dataUrl}" alt="${_esc(p.name)}"></div>
+                <div class="preset-card-info">
+                    <div class="preset-card-name" title="${_esc(p.name)}">${_esc(p.name)}</div>
+                    <div class="preset-card-cat">${_esc(p.category)}</div>
+                </div>
+                <div class="preset-card-actions">
+                    <button class="act-apply" title="${t.act_apply}" onclick="applyIcon('${p.id}')"><i class="fa-solid fa-check"></i></button>
+                    <button class="act-edit" title="${t.act_edit}" onclick="editIcon('${p.id}')"><i class="fa-solid fa-pen"></i></button>
+                    <button class="act-over" title="${t.act_over}" onclick="overwriteIcon('${p.id}')"><i class="fa-solid fa-rotate-right"></i></button>
+                    <button class="act-del" title="${t.act_del}" onclick="deleteIcon('${p.id}')"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+            </div>`).join('');
+    }
+
+    function setIconCat(cat) { activeIconCat = cat; renderAll(); }
+
+    // ======================== Import / Export ========================
+    let _importType = 'color';
+    const importInput = document.getElementById('import-file-input');
+
+    function triggerImport(type) {
+        _importType = type;
+        importInput.value = '';
+        importInput.click();
+    }
+
+    importInput.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files);
+        if (!files.length) return;
+        let allColors = [], allIcons = [], allCats = [];
+        for (const file of files) {
+            try {
+                const text = await file.text();
+                const data = JSON.parse(text);
+                if (data.type !== 'discord_role_presets') { Toast.err('檔案格式不正確：' + file.name); continue; }
+                if (data.colors) allColors.push(...data.colors);
+                if (data.icons) allIcons.push(...data.icons);
+                if (data.categories) allCats.push(...data.categories);
+            } catch { Toast.err('無法讀取：' + file.name); }
+        }
+        // Merge categories
+        const existingCats = SM.getCats();
+        allCats.forEach(c => { if (!existingCats.includes(c) && c !== '未分類') existingCats.push(c); });
+        SM.setCats(existingCats);
+
+        // Check conflicts
+        const existColors = SM.getColors();
+        const existIcons = SM.getIcons();
+        const conflicts = [];
+        allColors.forEach(c => { if (existColors.some(e => e.name === c.name)) conflicts.push({ ...c, type: 'color' }); });
+        allIcons.forEach(c => { if (existIcons.some(e => e.name === c.name)) conflicts.push({ ...c, type: 'icon' }); });
+
+        const nonConflictColors = allColors.filter(c => !existColors.some(e => e.name === c.name));
+        const nonConflictIcons = allIcons.filter(c => !existIcons.some(e => e.name === c.name));
+
+        // Add non-conflicting immediately
+        nonConflictColors.forEach(c => { c.id = _id(); existColors.push(c); });
+        nonConflictIcons.forEach(c => { c.id = _id(); existIcons.push(c); });
+        SM.setColors(existColors);
+        SM.setIcons(existIcons);
+
+        if (conflicts.length > 0) {
+            Modal.showConflicts(conflicts, (resolved) => {
+                const colors = SM.getColors();
+                const icons = SM.getIcons();
+                resolved.forEach(r => {
+                    if (r.action === 'skip') return;
+                    const store = r.type === 'color' ? colors : icons;
+                    if (r.action === 'overwrite') {
+                        const idx = store.findIndex(e => e.name === r.name);
+                        if (idx >= 0) { Object.assign(store[idx], r); store[idx].id = store[idx].id || _id(); }
+                    } else if (r.action === 'rename') {
+                        r.name = r.name + '_' + Date.now().toString(36).slice(-4);
+                        r.id = _id();
+                        store.push(r);
+                    }
+                });
+                SM.setColors(colors);
+                SM.setIcons(icons);
+                Toast.ok('導入完成');
+                renderAll();
+            });
+        } else {
+            const total = nonConflictColors.length + nonConflictIcons.length;
+            if (total > 0) Toast.ok(`已導入 ${total} 個預設`);
+            else Toast.info('沒有找到可導入的預設');
+        }
+        renderAll();
+    });
+
+    function doExport(type) {
+        Modal.showExportLayout(type);
+    }
+
+    // ======================== Render All ========================
+    function renderAll() {
+        renderCatBar('color-cat-bar', activeColorCat, 'setColorCat');
+        renderCatBar('icon-cat-bar', activeIconCat, 'setIconCat');
+        renderColorGrid();
+        renderIconGrid();
+    }
+
+    // ======================== Original Functionality ========================
+    const colorEdge = document.getElementById('color-edge');
+    const hexEdge = document.getElementById('hex-edge');
+    const colorCenter = document.getElementById('color-center');
+    const hexCenter = document.getElementById('hex-center');
+    const inputName = document.getElementById('input-username');
+    const inputMsg = document.getElementById('input-message');
+    const fileUpload = document.getElementById('file-upload');
+    const removeIconBtn = document.getElementById('remove-icon-btn');
+    const previewIconMain = document.getElementById('preview-icon-main');
+    const renderNames = document.querySelectorAll('.render-name');
+    const renderMsgs = document.querySelectorAll('.render-msg');
+    const renderIcons = document.querySelectorAll('.render-icon');
+    const defaultIconSrc = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎀%3C/text%3E%3C/svg%3E";
+    let currentIconSrc = defaultIconSrc;
+
+    function updateColors() {
+        const cE = colorEdge.value, cC = colorCenter.value;
+        document.documentElement.style.setProperty('--name-edge', cE);
+        document.documentElement.style.setProperty('--name-center', cC);
+        hexEdge.value = cE.toUpperCase();
+        hexCenter.value = cC.toUpperCase();
+    }
+    function updateFromHex(e, ci) {
+        let v = e.target.value;
+        if (!v.startsWith('#')) v = '#' + v;
+        if (/^#[0-9A-F]{6}$/i.test(v)) { ci.value = v; updateColors(); }
+    }
+    function updateText() {
+        renderNames.forEach(el => el.textContent = inputName.value || 'Wumpus');
+        renderMsgs.forEach(el => el.textContent = inputMsg.value || '岩石真的很古老');
+    }
+    function updateIconDisplay() {
+        previewIconMain.src = currentIconSrc || defaultIconSrc;
+        renderIcons.forEach(img => {
+            if (currentIconSrc) { img.src = currentIconSrc; img.style.display = 'inline-block'; }
+            else { img.style.display = 'none'; }
+        });
+    }
+
+    colorEdge.addEventListener('input', updateColors);
+    colorCenter.addEventListener('input', updateColors);
+    hexEdge.addEventListener('input', e => updateFromHex(e, colorEdge));
+    hexCenter.addEventListener('input', e => updateFromHex(e, colorCenter));
+    inputName.addEventListener('input', updateText);
+    inputMsg.addEventListener('input', updateText);
+    fileUpload.addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (file) { const r = new FileReader(); r.onload = ev => { currentIconSrc = ev.target.result; updateIconDisplay(); }; r.readAsDataURL(file); }
+    });
+    removeIconBtn.addEventListener('click', () => {
+        currentIconSrc = ''; fileUpload.value = ''; previewIconMain.src = defaultIconSrc; updateIconDisplay();
+    });
+
+    // ======================== i18n ========================
+    const I18N = {
+        tw: {
+            sim_settings: '模擬內容設定', username_ph: '使用者名稱', message_ph: '訊息內容',
+            lang_toggle: '繁體 / 簡體', theme_toggle: '日間模式',
+            color_title: '身分組顏色', color_desc: '成員們所使用的顏色是他們在名單上最高階身分的顏色。(模擬器功能：請選擇漸層的起始與結束色)',
+            edge_label: '漸層起始 (邊緣)', center_label: '漸層中心 (中間)',
+            icon_title: '身分圖示', icon_badge: '已解鎖',
+            icon_desc: '上傳小於 256 KB 的圖片或選擇此伺服器的自訂表情符號。建議圖片至少超過 64x64 像素。',
+            btn_choose: '選擇圖片', btn_remove: '移除圖示',
+            preview_footer: '在明亮模式中，漸層身分組會自動變暗，以便使用輔助功能。',
+            saved_colors: '已保存的顏色', saved_icons: '已保存的圖標',
+            btn_save: '保存當前', btn_import: '導入', btn_export: '導出',
+            empty_color: '尚未保存任何顏色預設', empty_icon: '尚未保存任何圖標預設',
+            act_apply: '套用', act_edit: '編輯 (移動分類)', act_over: '覆蓋', act_del: '刪除'
+        },
+        cn: {
+            sim_settings: '模拟内容设定', username_ph: '用户名称', message_ph: '消息内容',
+            lang_toggle: '繁体 / 简体', theme_toggle: '日间模式',
+            color_title: '身份组颜色', color_desc: '成员们所使用的颜色是他们在名单上最高阶身份的颜色。(模拟器功能：请选择渐变的起始与结束色)',
+            edge_label: '渐变起始 (边缘)', center_label: '渐变中心 (中间)',
+            icon_title: '身份图标', icon_badge: '已解锁',
+            icon_desc: '上传小于 256 KB 的图片或选择此服务器的自定义表情符号。建议图片至少超过 64x64 像素。',
+            btn_choose: '选择图片', btn_remove: '移除图标',
+            preview_footer: '在明亮模式中，渐变身份组会自动变暗，以便使用辅助功能。',
+            saved_colors: '已保存的颜色', saved_icons: '已保存的图标',
+            btn_save: '保存当前', btn_import: '导入', btn_export: '导出',
+            empty_color: '尚未保存任何颜色预设', empty_icon: '尚未保存任何图标预设',
+            act_apply: '套用', act_edit: '编辑 (移动分类)', act_over: '覆盖', act_del: '删除'
+        }
+    };
+    let currentLang = localStorage.getItem('dre_lang') || 'tw';
+
+    function applyLang(lang) {
+        currentLang = lang;
+        localStorage.setItem('dre_lang', lang);
+        const t = I18N[lang];
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+            const key = el.getAttribute('data-i18n');
+            if (t[key]) el.textContent = t[key];
+        });
+        document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+            const key = el.getAttribute('data-i18n-placeholder');
+            if (t[key]) el.placeholder = t[key];
+        });
+        renderAll();
+    }
+
+    // ======================== Init ========================
+    function init() {
+        Toast.init();
+        Modal.init();
+        updateColors();
+        updateText();
+        updateIconDisplay();
+        renderAll();
+
+        // Restore panel state
+        ['color-panel', 'icon-panel'].forEach(id => {
+            const state = localStorage.getItem('dre_panel_' + id);
+            const el = document.getElementById(id);
+            if (state === '0') el.classList.remove('expanded');
+            else if (state === '1') el.classList.add('expanded');
+            // else keep HTML default (expanded)
+        });
+
+        // Sidebar toggle
+        const sidebar = document.getElementById('sidebar');
+        const toggleBtn = document.getElementById('sidebar-toggle');
+        const backdrop = document.getElementById('sidebar-backdrop');
+        function updateSidebar() {
+            const collapsed = sidebar.classList.contains('collapsed');
+            toggleBtn.innerHTML = collapsed ? '<i class="fa-solid fa-bars"></i>' : '<i class="fa-solid fa-xmark"></i>';
+            backdrop.classList.toggle('active', !collapsed);
+        }
+        toggleBtn.addEventListener('click', () => { sidebar.classList.toggle('collapsed'); updateSidebar(); });
+        backdrop.addEventListener('click', () => { sidebar.classList.add('collapsed'); updateSidebar(); });
+        updateSidebar();
+
+        // Theme toggle
+        const themeToggle = document.getElementById('theme-toggle');
+        const savedTheme = localStorage.getItem('dre_theme');
+        if (savedTheme === 'light') { document.body.classList.add('light-theme'); themeToggle.checked = true; }
+        themeToggle.addEventListener('change', () => {
+            document.body.classList.toggle('light-theme', themeToggle.checked);
+            localStorage.setItem('dre_theme', themeToggle.checked ? 'light' : 'dark');
+        });
+
+        // Language toggle
+        const langToggle = document.getElementById('lang-toggle');
+        if (currentLang === 'cn') langToggle.checked = true;
+        langToggle.addEventListener('change', () => {
+            applyLang(langToggle.checked ? 'cn' : 'tw');
+        });
+        applyLang(currentLang);
+    }
+    init();
+
+    // Register Service Worker for PWA
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('./sw.js')
+                .then(reg => console.log('Service Worker registered.', reg.scope))
+                .catch(err => console.log('Service Worker registration failed.', err));
+        });
+    }
+    </script>
+</body>
+</html>
