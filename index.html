@@ -150,11 +150,146 @@
         }
 
         input[type="color"] {
-            width: 40px;
-            height: 30px;
-            border: none;
-            background: none;
+            display: none;
+        }
+
+        .color-swatch {
+            width: 32px;
+            height: 24px;
+            border-radius: 4px;
             cursor: pointer;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            flex-shrink: 0;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+            transition: transform 0.1s;
+        }
+        .color-swatch:hover {
+            transform: scale(1.05);
+        }
+
+        body.light-theme .color-swatch {
+            border: 1px solid rgba(0, 0, 0, 0.15);
+        }
+
+        .picker-container {
+            position: relative;
+            width: 100%;
+        }
+
+        .color-picker-popover {
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            right: 0;
+            background-color: var(--bg-secondary);
+            border: 1px solid var(--divider);
+            border-radius: 8px;
+            padding: 12px;
+            z-index: 100;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+            display: none;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        body.light-theme .color-picker-popover {
+            box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+        }
+
+        .picker-presets {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 6px;
+        }
+
+        @media (max-width: 480px) {
+            .picker-presets {
+                grid-template-columns: repeat(5, 1fr);
+            }
+        }
+
+        .preset-swatch {
+            aspect-ratio: 1;
+            border-radius: 4px;
+            cursor: pointer;
+            border: 1px solid rgba(0,0,0,0.2);
+            transition: transform 0.1s;
+        }
+
+        .preset-swatch:hover {
+            transform: scale(1.15);
+        }
+
+        .picker-custom {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            border-top: 1px solid var(--divider);
+            padding-top: 10px;
+        }
+
+        .picker-slider-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .picker-slider-label {
+            font-size: 11px;
+            font-weight: bold;
+            color: var(--text-muted);
+            width: 50px;
+            flex-shrink: 0;
+        }
+
+        .picker-slider {
+            flex: 1;
+            height: 8px;
+            border-radius: 4px;
+            outline: none;
+            -webkit-appearance: none;
+            background: #e3e5e8;
+        }
+
+        .hue-slider {
+            background: linear-gradient(to right, 
+                #ff0000 0%, #ffff00 17%, #00ff00 33%, 
+                #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+        }
+
+        .hue-slider::-webkit-slider-runnable-track {
+            height: 8px;
+        }
+        .hue-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: white;
+            border: 1px solid #72767d;
+            cursor: pointer;
+            margin-top: -3px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+
+        .sat-slider, .lit-slider {
+            background: #72767d;
+        }
+
+        .sat-slider::-webkit-slider-runnable-track, .lit-slider::-webkit-slider-runnable-track {
+            height: 8px;
+        }
+
+        .sat-slider::-webkit-slider-thumb, .lit-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: white;
+            border: 1px solid #72767d;
+            cursor: pointer;
+            margin-top: -3px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
         }
 
         input[type="text"] {
@@ -613,16 +748,24 @@
                     <div class="custom-color-inputs">
                         <div class="input-group">
                             <label data-i18n="edge_label">漸層起始 (邊緣)</label>
-                            <div class="color-box-row">
-                                <input type="color" id="color-edge" value="#88C0E8">
-                                <input type="text" id="hex-edge" value="#88C0E8">
+                            <div class="picker-container">
+                                <div class="color-box-row">
+                                    <input type="color" id="color-edge" value="#88C0E8">
+                                    <div class="color-swatch" id="swatch-edge" style="background-color: #88C0E8;"></div>
+                                    <input type="text" id="hex-edge" value="#88C0E8">
+                                </div>
+                                <div class="color-picker-popover" id="popover-edge"></div>
                             </div>
                         </div>
                         <div class="input-group">
                             <label data-i18n="center_label">漸層中心 (中間)</label>
-                            <div class="color-box-row">
-                                <input type="color" id="color-center" value="#B0E0FF">
-                                <input type="text" id="hex-center" value="#B0E0FF">
+                            <div class="picker-container">
+                                <div class="color-box-row">
+                                    <input type="color" id="color-center" value="#B0E0FF">
+                                    <div class="color-swatch" id="swatch-center" style="background-color: #B0E0FF;"></div>
+                                    <input type="text" id="hex-center" value="#B0E0FF">
+                                </div>
+                                <div class="color-picker-popover" id="popover-center"></div>
                             </div>
                         </div>
                     </div>
@@ -1284,17 +1427,185 @@
     const defaultIconSrc = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎀%3C/text%3E%3C/svg%3E";
     let currentIconSrc = defaultIconSrc;
 
+    // Hex to HSL Helper
+    function hexToHsl(hex) {
+        const shorthandRegex = /^#?([a-f\d])([a-f\d])([a-f\d])$/i;
+        hex = hex.replace(shorthandRegex, (m, r, g, b) => r + r + g + g + b + b);
+        const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+        if (!result) return { h: 0, s: 0, l: 0 };
+        let r = parseInt(result[1], 16) / 255;
+        let g = parseInt(result[2], 16) / 255;
+        let b = parseInt(result[3], 16) / 255;
+        let max = Math.max(r, g, b), min = Math.min(r, g, b);
+        let h, s, l = (max + min) / 2;
+        if (max === min) {
+            h = s = 0;
+        } else {
+            let d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            switch (max) {
+                case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+                case g: h = (b - r) / d + 2; break;
+                case b: h = (r - g) / d + 4; break;
+            }
+            h /= 6;
+        }
+        return { h: Math.round(h * 360), s: Math.round(s * 100), l: Math.round(l * 100) };
+    }
+
+    // HSL to Hex Helper
+    function hslToHex(h, s, l) {
+        s /= 100;
+        l /= 100;
+        let c = (1 - Math.abs(2 * l - 1)) * s;
+        let x = c * (1 - Math.abs((h / 60) % 2 - 1));
+        let m = l - c / 2;
+        let r = 0, g = 0, b = 0;
+        if (0 <= h && h < 60) { r = c; g = x; b = 0; }
+        else if (60 <= h && h < 120) { r = x; g = c; b = 0; }
+        else if (120 <= h && h < 180) { r = 0; g = c; b = x; }
+        else if (180 <= h && h < 240) { r = 0; g = x; b = c; }
+        else if (240 <= h && h < 300) { r = x; g = 0; b = c; }
+        else if (300 <= h && h < 360) { r = c; g = 0; b = x; }
+        const toHex = val => {
+            const hx = Math.round((val + m) * 255).toString(16);
+            return hx.length === 1 ? '0' + hx : hx;
+        };
+        return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+    }
+
+    const DISCORD_PRESETS = [
+        '#1ABC9C', '#2ECC71', '#3498DB', '#9B59B6', '#E91E63',
+        '#F1C40F', '#E67E22', '#E74C3C', '#95A5A6', '#607D8B',
+        '#11806A', '#1F8B4C', '#206694', '#71368A', '#AD1457',
+        '#C27C0E', '#A84300', '#992D22', '#979C9F', '#546E7A',
+        '#5865F2', '#57F287', '#FEE75C', '#EB459E', '#ED4245'
+    ];
+
+    function initCustomPicker(idSuffix) {
+        const swatch = document.getElementById(`swatch-${idSuffix}`);
+        const hexInput = document.getElementById(`hex-${idSuffix}`);
+        const nativeColor = document.getElementById(`color-${idSuffix}`);
+        const popover = document.getElementById(`popover-${idSuffix}`);
+        
+        let presetHtml = DISCORD_PRESETS.map(color => 
+            `<div class="preset-swatch" style="background-color: ${color};" data-color="${color}"></div>`
+        ).join('');
+        
+        popover.innerHTML = `
+            <div class="picker-presets">
+                ${presetHtml}
+            </div>
+            <div class="picker-custom">
+                <div class="picker-slider-row">
+                    <span class="picker-slider-label">色相 (H)</span>
+                    <input type="range" min="0" max="360" class="picker-slider hue-slider" value="0">
+                </div>
+                <div class="picker-slider-row">
+                    <span class="picker-slider-label">飽和度 (S)</span>
+                    <input type="range" min="0" max="100" class="picker-slider sat-slider" value="100">
+                </div>
+                <div class="picker-slider-row">
+                    <span class="picker-slider-label">亮度 (L)</span>
+                    <input type="range" min="0" max="100" class="picker-slider lit-slider" value="50">
+                </div>
+            </div>
+        `;
+        
+        const hueSlider = popover.querySelector('.hue-slider');
+        const satSlider = popover.querySelector('.sat-slider');
+        const litSlider = popover.querySelector('.lit-slider');
+        
+        function syncSlidersFromHex(hex) {
+            const hsl = hexToHsl(hex);
+            hueSlider.value = hsl.h;
+            satSlider.value = hsl.s;
+            litSlider.value = hsl.l;
+            updateSliderBackgrounds(hsl.h, hsl.s, hsl.l);
+        }
+        
+        function updateSliderBackgrounds(h, s, l) {
+            satSlider.style.background = `linear-gradient(to right, ${hslToHex(h, 0, l)} 0%, ${hslToHex(h, 100, l)} 100%)`;
+            litSlider.style.background = `linear-gradient(to right, #000 0%, ${hslToHex(h, s, 50)} 50%, #fff 100%)`;
+        }
+        
+        function setColor(hex) {
+            hex = hex.toUpperCase();
+            swatch.style.backgroundColor = hex;
+            nativeColor.value = hex;
+            hexInput.value = hex;
+            updateColors();
+        }
+        
+        function onSliderChange() {
+            const h = parseInt(hueSlider.value);
+            const s = parseInt(satSlider.value);
+            const l = parseInt(litSlider.value);
+            updateSliderBackgrounds(h, s, l);
+            const hex = hslToHex(h, s, l);
+            setColor(hex);
+        }
+        
+        hueSlider.addEventListener('input', onSliderChange);
+        satSlider.addEventListener('input', onSliderChange);
+        litSlider.addEventListener('input', onSliderChange);
+        
+        popover.querySelectorAll('.preset-swatch').forEach(el => {
+            el.addEventListener('click', () => {
+                const color = el.getAttribute('data-color');
+                setColor(color);
+                syncSlidersFromHex(color);
+            });
+        });
+        
+        swatch.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isVisible = popover.style.display === 'flex';
+            document.querySelectorAll('.color-picker-popover').forEach(p => p.style.display = 'none');
+            if (!isVisible) {
+                popover.style.display = 'flex';
+                syncSlidersFromHex(nativeColor.value);
+            }
+        });
+        
+        hexInput.addEventListener('input', () => {
+            let val = hexInput.value;
+            if (!val.startsWith('#')) val = '#' + val;
+            if (/^#[0-9A-F]{6}$/i.test(val)) {
+                swatch.style.backgroundColor = val;
+                syncSlidersFromHex(val);
+            }
+        });
+        
+        popover.addEventListener('click', (e) => {
+            e.stopPropagation();
+        });
+    }
+
+    // Global click listener to close popovers
+    document.addEventListener('click', () => {
+        document.querySelectorAll('.color-picker-popover').forEach(p => p.style.display = 'none');
+    });
+
     function updateColors() {
         const cE = colorEdge.value, cC = colorCenter.value;
         document.documentElement.style.setProperty('--name-edge', cE);
         document.documentElement.style.setProperty('--name-center', cC);
         hexEdge.value = cE.toUpperCase();
         hexCenter.value = cC.toUpperCase();
+        
+        const swatchEdge = document.getElementById('swatch-edge');
+        const swatchCenter = document.getElementById('swatch-center');
+        if (swatchEdge) swatchEdge.style.backgroundColor = cE;
+        if (swatchCenter) swatchCenter.style.backgroundColor = cC;
     }
     function updateFromHex(e, ci) {
         let v = e.target.value;
         if (!v.startsWith('#')) v = '#' + v;
-        if (/^#[0-9A-F]{6}$/i.test(v)) { ci.value = v; updateColors(); }
+        if (/^#[0-9A-F]{6}$/i.test(v)) { 
+            ci.value = v; 
+            updateColors(); 
+        }
     }
     function updateText() {
         renderNames.forEach(el => el.textContent = inputName.value || 'Wumpus');
@@ -1374,6 +1685,8 @@
     function init() {
         Toast.init();
         Modal.init();
+        initCustomPicker('edge');
+        initCustomPicker('center');
         updateColors();
         updateText();
         updateIconDisplay();
