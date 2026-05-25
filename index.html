@@ -196,36 +196,35 @@
             box-shadow: 0 4px 16px rgba(0,0,0,0.1);
         }
 
-        .picker-presets {
-            display: grid;
-            grid-template-columns: repeat(10, 1fr);
-            gap: 6px;
-        }
-
-        @media (max-width: 480px) {
-            .picker-presets {
-                grid-template-columns: repeat(5, 1fr);
-            }
-        }
-
-        .preset-swatch {
-            aspect-ratio: 1;
+        .color-picker-spectrum {
+            position: relative;
+            width: 100%;
+            height: 140px;
             border-radius: 4px;
-            cursor: pointer;
-            border: 1px solid rgba(0,0,0,0.2);
-            transition: transform 0.1s;
+            cursor: crosshair;
+            background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
+            box-shadow: inset 0 0 1px rgba(0,0,0,0.5);
+            overflow: hidden;
+            touch-action: none;
         }
 
-        .preset-swatch:hover {
-            transform: scale(1.15);
+        .color-picker-cursor {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border: 2px solid #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 2px rgba(0,0,0,0.8);
+            transform: translate(-6px, -6px);
+            pointer-events: none;
+            left: 100%;
+            top: 0%;
         }
 
         .picker-custom {
             display: flex;
             flex-direction: column;
-            gap: 8px;
-            border-top: 1px solid var(--divider);
-            padding-top: 10px;
+            gap: 10px;
         }
 
         .picker-slider-row {
@@ -257,10 +256,15 @@
                 #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
         }
 
-        .hue-slider::-webkit-slider-runnable-track {
+        .hue-slider::-webkit-slider-runnable-track,
+        .sat-slider::-webkit-slider-runnable-track,
+        .val-slider::-webkit-slider-runnable-track {
             height: 8px;
         }
-        .hue-slider::-webkit-slider-thumb {
+
+        .hue-slider::-webkit-slider-thumb,
+        .sat-slider::-webkit-slider-thumb,
+        .val-slider::-webkit-slider-thumb {
             -webkit-appearance: none;
             width: 14px;
             height: 14px;
@@ -272,24 +276,36 @@
             box-shadow: 0 1px 3px rgba(0,0,0,0.3);
         }
 
-        .sat-slider, .lit-slider {
+        .sat-slider, .val-slider {
             background: #72767d;
         }
 
-        .sat-slider::-webkit-slider-runnable-track, .lit-slider::-webkit-slider-runnable-track {
-            height: 8px;
+        .picker-preview-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-top: 1px solid var(--divider);
+            padding-top: 8px;
+            margin-top: 2px;
         }
 
-        .sat-slider::-webkit-slider-thumb, .lit-slider::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            width: 14px;
-            height: 14px;
-            border-radius: 50%;
-            background: white;
-            border: 1px solid #72767d;
-            cursor: pointer;
-            margin-top: -3px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        .picker-preview-swatch {
+            width: 28px;
+            height: 18px;
+            border-radius: 4px;
+            border: 1px solid rgba(255,255,255,0.15);
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+
+        body.light-theme .picker-preview-swatch {
+            border: 1px solid rgba(0,0,0,0.15);
+        }
+
+        .picker-preview-text {
+            font-size: 13px;
+            font-family: monospace;
+            color: var(--text-normal);
+            font-weight: bold;
         }
 
         input[type="text"] {
@@ -1427,22 +1443,22 @@
     const defaultIconSrc = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎀%3C/text%3E%3C/svg%3E";
     let currentIconSrc = defaultIconSrc;
 
-    // Hex to HSL Helper
-    function hexToHsl(hex) {
+    // Hex to HSV Helper
+    function hexToHsv(hex) {
         const shorthandRegex = /^#?([a-f\d])([a-f\d])([a-f\d])$/i;
         hex = hex.replace(shorthandRegex, (m, r, g, b) => r + r + g + g + b + b);
         const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-        if (!result) return { h: 0, s: 0, l: 0 };
+        if (!result) return { h: 0, s: 0, v: 0 };
         let r = parseInt(result[1], 16) / 255;
         let g = parseInt(result[2], 16) / 255;
         let b = parseInt(result[3], 16) / 255;
         let max = Math.max(r, g, b), min = Math.min(r, g, b);
-        let h, s, l = (max + min) / 2;
+        let h, s, v = max;
+        let d = max - min;
+        s = max === 0 ? 0 : d / max;
         if (max === min) {
-            h = s = 0;
+            h = 0;
         } else {
-            let d = max - min;
-            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
             switch (max) {
                 case r: h = (g - b) / d + (g < b ? 6 : 0); break;
                 case g: h = (b - r) / d + 2; break;
@@ -1450,51 +1466,96 @@
             }
             h /= 6;
         }
-        return { h: Math.round(h * 360), s: Math.round(s * 100), l: Math.round(l * 100) };
+        return { h: Math.round(h * 360), s: Math.round(s * 100), v: Math.round(v * 100) };
     }
 
-    // HSL to Hex Helper
-    function hslToHex(h, s, l) {
+    // HSV to Hex Helper
+    function hsvToHex(h, s, v) {
         s /= 100;
-        l /= 100;
-        let c = (1 - Math.abs(2 * l - 1)) * s;
-        let x = c * (1 - Math.abs((h / 60) % 2 - 1));
-        let m = l - c / 2;
-        let r = 0, g = 0, b = 0;
-        if (0 <= h && h < 60) { r = c; g = x; b = 0; }
-        else if (60 <= h && h < 120) { r = x; g = c; b = 0; }
-        else if (120 <= h && h < 180) { r = 0; g = c; b = x; }
-        else if (180 <= h && h < 240) { r = 0; g = x; b = c; }
-        else if (240 <= h && h < 300) { r = x; g = 0; b = c; }
-        else if (300 <= h && h < 360) { r = c; g = 0; b = x; }
+        v /= 100;
+        let i = Math.floor(h / 60);
+        let f = h / 60 - i;
+        let p = v * (1 - s);
+        let q = v * (1 - f * s);
+        let t = v * (1 - (1 - f) * s);
+        let r, g, b;
+        switch (i % 6) {
+            case 0: r = v; g = t; b = p; break;
+            case 1: r = q; g = v; b = p; break;
+            case 2: r = p; g = v; b = t; break;
+            case 3: r = p; g = q; b = v; break;
+            case 4: r = t; g = p; b = v; break;
+            case 5: r = v; g = p; b = q; break;
+        }
         const toHex = val => {
-            const hx = Math.round((val + m) * 255).toString(16);
+            const hx = Math.round(val * 255).toString(16);
             return hx.length === 1 ? '0' + hx : hx;
         };
         return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
     }
 
-    const DISCORD_PRESETS = [
-        '#1ABC9C', '#2ECC71', '#3498DB', '#9B59B6', '#E91E63',
-        '#F1C40F', '#E67E22', '#E74C3C', '#95A5A6', '#607D8B',
-        '#11806A', '#1F8B4C', '#206694', '#71368A', '#AD1457',
-        '#C27C0E', '#A84300', '#992D22', '#979C9F', '#546E7A',
-        '#5865F2', '#57F287', '#FEE75C', '#EB459E', '#ED4245'
-    ];
+    // Dragging helper for 2D Saturation-Value box
+    function setupSpectrumDragging(idSuffix, onUpdate) {
+        const spectrum = document.getElementById(`spectrum-${idSuffix}`);
+        const cursor = document.getElementById(`cursor-${idSuffix}`);
+        let isDragging = false;
+
+        function updateFromEvent(e) {
+            const rect = spectrum.getBoundingClientRect();
+            let clientX, clientY;
+            if (e.touches && e.touches.length > 0) {
+                clientX = e.touches[0].clientX;
+                clientY = e.touches[0].clientY;
+            } else {
+                clientX = e.clientX;
+                clientY = e.clientY;
+            }
+            let x = clientX - rect.left;
+            let y = clientY - rect.top;
+            x = Math.max(0, Math.min(x, rect.width));
+            y = Math.max(0, Math.min(y, rect.height));
+
+            const s = Math.round((x / rect.width) * 100);
+            const v = Math.round((1 - y / rect.height) * 100);
+
+            cursor.style.left = `${(x / rect.width) * 100}%`;
+            cursor.style.top = `${(y / rect.height) * 100}%`;
+            onUpdate(s, v);
+        }
+
+        function onStart(e) {
+            isDragging = true;
+            updateFromEvent(e);
+            if (e.cancelable) e.preventDefault();
+        }
+
+        function onMove(e) {
+            if (!isDragging) return;
+            updateFromEvent(e);
+            if (e.cancelable) e.preventDefault();
+        }
+
+        function onEnd() {
+            isDragging = false;
+        }
+
+        spectrum.addEventListener('mousedown', onStart);
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onEnd);
+        spectrum.addEventListener('touchstart', onStart, { passive: false });
+        document.addEventListener('touchmove', onMove, { passive: false });
+        document.addEventListener('touchend', onEnd);
+    }
 
     function initCustomPicker(idSuffix) {
         const swatch = document.getElementById(`swatch-${idSuffix}`);
         const hexInput = document.getElementById(`hex-${idSuffix}`);
         const nativeColor = document.getElementById(`color-${idSuffix}`);
         const popover = document.getElementById(`popover-${idSuffix}`);
-        
-        let presetHtml = DISCORD_PRESETS.map(color => 
-            `<div class="preset-swatch" style="background-color: ${color};" data-color="${color}"></div>`
-        ).join('');
-        
+
         popover.innerHTML = `
-            <div class="picker-presets">
-                ${presetHtml}
+            <div class="color-picker-spectrum" id="spectrum-${idSuffix}">
+                <div class="color-picker-cursor" id="cursor-${idSuffix}"></div>
             </div>
             <div class="picker-custom">
                 <div class="picker-slider-row">
@@ -1506,77 +1567,100 @@
                     <input type="range" min="0" max="100" class="picker-slider sat-slider" value="100">
                 </div>
                 <div class="picker-slider-row">
-                    <span class="picker-slider-label">亮度 (L)</span>
-                    <input type="range" min="0" max="100" class="picker-slider lit-slider" value="50">
+                    <span class="picker-slider-label">亮度 (V)</span>
+                    <input type="range" min="0" max="100" class="picker-slider val-slider" value="100">
                 </div>
             </div>
         `;
-        
+
+        const spectrum = popover.querySelector('.color-picker-spectrum');
+        const cursor = popover.querySelector('.color-picker-cursor');
         const hueSlider = popover.querySelector('.hue-slider');
         const satSlider = popover.querySelector('.sat-slider');
-        const litSlider = popover.querySelector('.lit-slider');
-        
-        function syncSlidersFromHex(hex) {
-            const hsl = hexToHsl(hex);
-            hueSlider.value = hsl.h;
-            satSlider.value = hsl.s;
-            litSlider.value = hsl.l;
-            updateSliderBackgrounds(hsl.h, hsl.s, hsl.l);
+        const valSlider = popover.querySelector('.val-slider');
+
+        let currentH = 0;
+        let currentS = 100;
+        let currentV = 100;
+
+        function updateSliderBackgrounds() {
+            satSlider.style.background = `linear-gradient(to right, ${hsvToHex(currentH, 0, currentV)} 0%, ${hsvToHex(currentH, 100, currentV)} 100%)`;
+            valSlider.style.background = `linear-gradient(to right, #000 0%, ${hsvToHex(currentH, currentS, 100)} 100%)`;
         }
-        
-        function updateSliderBackgrounds(h, s, l) {
-            satSlider.style.background = `linear-gradient(to right, ${hslToHex(h, 0, l)} 0%, ${hslToHex(h, 100, l)} 100%)`;
-            litSlider.style.background = `linear-gradient(to right, #000 0%, ${hslToHex(h, s, 50)} 50%, #fff 100%)`;
+
+        function syncUIFromHex(hex) {
+            const hsv = hexToHsv(hex);
+            currentH = hsv.h;
+            currentS = hsv.s;
+            currentV = hsv.v;
+
+            hueSlider.value = currentH;
+            satSlider.value = currentS;
+            valSlider.value = currentV;
+
+            const hueHex = hsvToHex(currentH, 100, 100);
+            spectrum.style.backgroundColor = hueHex;
+
+            cursor.style.left = `${currentS}%`;
+            cursor.style.top = `${100 - currentV}%`;
+            updateSliderBackgrounds();
         }
-        
-        function setColor(hex) {
-            hex = hex.toUpperCase();
+
+        function updateColorFromHSV() {
+            const hex = hsvToHex(currentH, currentS, currentV);
             swatch.style.backgroundColor = hex;
             nativeColor.value = hex;
             hexInput.value = hex;
+            updateSliderBackgrounds();
             updateColors();
         }
-        
-        function onSliderChange() {
-            const h = parseInt(hueSlider.value);
-            const s = parseInt(satSlider.value);
-            const l = parseInt(litSlider.value);
-            updateSliderBackgrounds(h, s, l);
-            const hex = hslToHex(h, s, l);
-            setColor(hex);
-        }
-        
-        hueSlider.addEventListener('input', onSliderChange);
-        satSlider.addEventListener('input', onSliderChange);
-        litSlider.addEventListener('input', onSliderChange);
-        
-        popover.querySelectorAll('.preset-swatch').forEach(el => {
-            el.addEventListener('click', () => {
-                const color = el.getAttribute('data-color');
-                setColor(color);
-                syncSlidersFromHex(color);
-            });
+
+        hueSlider.addEventListener('input', () => {
+            currentH = parseInt(hueSlider.value);
+            const hueHex = hsvToHex(currentH, 100, 100);
+            spectrum.style.backgroundColor = hueHex;
+            updateColorFromHSV();
         });
-        
+
+        satSlider.addEventListener('input', () => {
+            currentS = parseInt(satSlider.value);
+            cursor.style.left = `${currentS}%`;
+            updateColorFromHSV();
+        });
+
+        valSlider.addEventListener('input', () => {
+            currentV = parseInt(valSlider.value);
+            cursor.style.top = `${100 - currentV}%`;
+            updateColorFromHSV();
+        });
+
+        setupSpectrumDragging(idSuffix, (s, v) => {
+            currentS = s;
+            currentV = v;
+            satSlider.value = s;
+            valSlider.value = v;
+            updateColorFromHSV();
+        });
+
         swatch.addEventListener('click', (e) => {
             e.stopPropagation();
             const isVisible = popover.style.display === 'flex';
             document.querySelectorAll('.color-picker-popover').forEach(p => p.style.display = 'none');
             if (!isVisible) {
                 popover.style.display = 'flex';
-                syncSlidersFromHex(nativeColor.value);
+                syncUIFromHex(nativeColor.value);
             }
         });
-        
+
         hexInput.addEventListener('input', () => {
             let val = hexInput.value;
             if (!val.startsWith('#')) val = '#' + val;
             if (/^#[0-9A-F]{6}$/i.test(val)) {
                 swatch.style.backgroundColor = val;
-                syncSlidersFromHex(val);
+                syncUIFromHex(val);
             }
         });
-        
+
         popover.addEventListener('click', (e) => {
             e.stopPropagation();
         });
